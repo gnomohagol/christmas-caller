@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cantador de casillas navideño</title>
+<meta name="claude:search" content="Saca al azar y sin repetir casillas de una cuadrícula de 7 por 7 (A1 a G7) para un juego navideño de papel. Muestra la casilla en grande, la dice en voz alta y marca las ya salidas en un tablero. Parecido a un bombo de bingo.">
+<style>
+:root{--verde:#14532d;--rojo:#c0143c;--papel:#fffdf7;--linea:#c9d8cc}
+*{box-sizing:border-box}
+body{margin:0;background:var(--papel);color:var(--verde);font-family:"Comic Neue","Comic Sans MS",system-ui,sans-serif;text-align:center;-webkit-tap-highlight-color:transparent}
+main{max-width:460px;margin:0 auto;padding:12px 16px 24px}
+h1{font-size:1.3rem;margin:4px 0}
+#cuenta{margin:0;font-size:.95rem}
+#actual{font-size:clamp(5rem,32vw,9rem);font-weight:700;color:var(--rojo);line-height:1.15;min-height:1.15em}
+#anteriores{min-height:1.4em;font-size:1.1rem;margin-bottom:8px}
+button{font:inherit;cursor:pointer;border:2px solid var(--verde);border-radius:12px;background:#fff;color:var(--verde);padding:10px}
+#sacar{width:100%;font-size:1.8rem;font-weight:700;background:var(--rojo);border-color:var(--rojo);color:#fff;padding:18px}
+#sacar:disabled{opacity:.45}
+.fila{display:flex;gap:8px;margin-top:8px}
+.fila>*{flex:1;font:inherit;font-size:.95rem}
+select{border:2px solid var(--verde);border-radius:12px;background:#fff;color:var(--verde);padding:8px}
+table{width:100%;border-collapse:collapse;margin-top:16px;table-layout:fixed}
+th{color:var(--rojo);padding:2px}
+td{border:1.5px solid var(--linea);aspect-ratio:1;font-size:.8rem;color:#8aa192}
+td.salida{background:var(--verde);color:#fff;font-weight:700}
+td.ultima{background:var(--rojo);color:#fff;font-weight:700}
+@media (min-width:860px) and (orientation:landscape){
+main{max-width:none;height:100vh;padding:2vh 2vw;display:grid;gap:0 3vw;grid-template-columns:2fr 3fr;grid-template-rows:auto auto 1fr auto auto auto auto}
+main>*{grid-column:1;min-width:0}
+h1{font-size:3.5vh}
+#cuenta{font-size:2.5vh}
+#actual{font-size:min(17vw,36vh);align-self:center}
+#anteriores{font-size:3.5vh}
+#tablero{grid-column:2;grid-row:1/-1;margin:0;height:96vh}
+th{font-size:4.5vh}
+th:first-child{width:7%}
+td{font-size:min(2.6vw,4.5vh)}
+}
+</style>
+</head>
+<body>
+<main>
+<h1>🎄 The Christmas Game</h1>
+<p id="cuenta"></p>
+<div id="actual" aria-live="assertive"></div>
+<div id="anteriores"></div>
+<button id="sacar">Sacar casilla</button>
+<div class="fila">
+  <button id="repetir">🔊 Repetir</button>
+  <select id="voz" aria-label="Voz">
+    <option value="en-GB">Voz en inglés</option>
+    <option value="es-ES">Voz en español</option>
+    <option value="">Sin voz</option>
+  </select>
+</div>
+<div class="fila">
+  <button id="deshacer">↩ Deshacer</button>
+  <button id="nueva">Partida nueva</button>
+</div>
+<table id="tablero"></table>
+</main>
+<script>
+const COLS = 'ABCDEFG', CLAVE = 'casillas-navidad';
+const $ = id => document.getElementById(id);
+const todas = [];
+for (let f = 1; f <= 7; f++) for (const c of COLS) todas.push(c + f);
+
+let salidas = [], voz = 'en-GB', confirmar = 0;
+try {
+  const g = JSON.parse(localStorage.getItem(CLAVE));
+  if (g) { salidas = g.salidas.filter(x => todas.includes(x)); voz = g.voz; }
+} catch (e) {}
+$('voz').value = voz;
+
+let html = '<tr><th></th>' + [...COLS].map(c => `<th>${c}</th>`).join('') + '</tr>';
+for (let f = 1; f <= 7; f++)
+  html += `<tr><th>${f}</th>` + [...COLS].map(c => `<td id="c${c}${f}">${c}${f}</td>`).join('') + '</tr>';
+$('tablero').innerHTML = html;
+
+function azar(n) {
+  const a = new Uint32Array(1), limite = Math.floor(4294967296 / n) * n;
+  do crypto.getRandomValues(a); while (a[0] >= limite);
+  return a[0] % n;
+}
+function decir() {
+  const x = salidas.at(-1);
+  if (!x || !voz || !window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(`${x[0]}, ${x[1]}`);
+  u.lang = voz; u.rate = .85;
+  speechSynthesis.speak(u);
+}
+function pintar() {
+  const ultima = salidas.at(-1);
+  $('actual').textContent = ultima || '?';
+  $('anteriores').textContent = salidas.length > 1 ? 'Antes: ' + salidas.slice(-5, -1).reverse().join(' · ') : '';
+  $('cuenta').textContent = `${salidas.length} de 49 casillas`;
+  for (const x of todas) $('c' + x).className = x === ultima ? 'ultima' : salidas.includes(x) ? 'salida' : '';
+  $('sacar').disabled = salidas.length === 49;
+  $('sacar').textContent = salidas.length === 49 ? '¡Fin de la partida!' : 'Sacar casilla';
+  $('nueva').textContent = 'Partida nueva'; confirmar = 0;
+  try { localStorage.setItem(CLAVE, JSON.stringify({salidas, voz})); } catch (e) {}
+}
+$('sacar').onclick = () => {
+  const quedan = todas.filter(x => !salidas.includes(x));
+  if (!quedan.length) return;
+  salidas.push(quedan[azar(quedan.length)]);
+  pintar(); decir();
+};
+$('repetir').onclick = decir;
+document.addEventListener('keyup', e => { if (e.code === 'Space' && e.target.tagName === 'BUTTON') e.preventDefault(); });
+document.addEventListener('keydown', e => {
+  if (e.code !== 'Space' || e.target.tagName === 'SELECT') return;
+  e.preventDefault();
+  if (!e.repeat) $('sacar').click();
+});
+$('voz').onchange = e => { voz = e.target.value; pintar(); };
+$('deshacer').onclick = () => { salidas.pop(); pintar(); };
+$('nueva').onclick = () => {
+  if (salidas.length && !confirmar) {
+    $('nueva').textContent = '¿Seguro? Toca otra vez';
+    confirmar = setTimeout(pintar, 3000);
+    return;
+  }
+  clearTimeout(confirmar); salidas = []; pintar();
+};
+pintar();
+</script>
+</body>
+</html>
